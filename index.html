@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChainCheckIn｜活動現場鏈上即時簽到與防作弊抽獎系統</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .mono-addr {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .animate-pulse-dot {
+      animation: pulse-dot 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg">ChainCheckIn</h1>
+            <span class="hidden rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-200 sm:inline-flex">
+              Base Sepolia · 84532
+            </span>
+          </div>
+          <p class="truncate text-xs text-slate-500">活動現場鏈上即時簽到與防作弊抽獎系統</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnOpenSettings" type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:text-sm">
+          <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span class="hidden sm:inline">合約設定</span>
+        </button>
+
+        <button id="btnConnectWallet" type="button"
+          class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99] sm:text-sm">
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 11-6 0H5.25A2.25 2.25 0 003 12m18 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 9m18 0V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v3" />
+          </svg>
+          <span id="walletBtnText">連接 MetaMask</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 模式提示橫幅（未設定真實合約時顯示 Demo 預覽模式，可一鍵切換模擬帳號或填入合約位址） -->
+  <div id="modeBanner" class="border-b border-amber-200 bg-amber-50">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+      <div class="flex items-center gap-2 text-xs text-amber-900 sm:text-sm">
+        <span class="inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
+        <span><strong>互動預覽模式（Demo Mode）</strong>：尚未填入 Base Sepolia 合約位址，目前使用本地模擬鏈上狀態供體驗完整 3 步驟流程。</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="text-xs font-medium text-amber-900" for="demoRoleSelect">模擬身分：</label>
+        <select id="demoRoleSelect"
+          class="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none">
+          <option value="account1">參加者 Account 1 (0x71C...89A1)</option>
+          <option value="account2">參加者 Account 2 (0x9B1...1C4D)</option>
+          <option value="owner">主辦方 Owner (0xAdm...9990)</option>
+        </select>
+        <button id="btnBannerSetContract" type="button"
+          class="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-amber-700">
+          填入真實合約位址
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主內容區 -->
+  <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
+
+    <!-- 三階段步驟導引條 -->
+    <section class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-blue-700">01</span>
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-slate-900">連接錢包與即時簽到牆</p>
+          <p class="truncate text-xs text-slate-500">未連線亦可唯讀查看名單</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-bold text-emerald-700">02</span>
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-slate-900">一鍵簽到與防重複驗證</p>
+          <p class="truncate text-xs text-slate-500">前端 + 合約 CEI 雙重防作弊</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xs font-bold text-indigo-700">03</span>
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-slate-900">截止簽到與公開開獎</p>
+          <p class="truncate text-xs text-slate-500">Owner 開獎並上 BaseScan 查驗</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+
+      <!-- 左欄：人數統計 + 參加者簽到 + 主辦方開獎面板 -->
+      <div class="space-y-6 lg:col-span-7">
+
+        <!-- 卡片 1：即時簽到人數與狀態 -->
+        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Live Participant Counter</p>
+              <div class="mt-2 flex items-baseline gap-3">
+                <span id="participantCount" class="text-5xl font-extrabold tracking-tight text-slate-900">0</span>
+                <span class="text-sm font-medium text-slate-500">位已驗證鏈上簽到者</span>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-2">
+              <span id="statusBadge"
+                class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                <span id="statusDot" class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse-dot"></span>
+                <span id="statusText">開放簽到中</span>
+              </span>
+              <button id="btnRefreshData" type="button"
+                class="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition hover:text-blue-600">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                重新同步鏈上狀態
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span>合約位址：</span>
+              <span id="contractAddrDisplay" class="mono-addr truncate font-medium text-slate-700">尚未設定（Demo 模式）</span>
+            </div>
+            <a id="contractScanLink" href="https://sepolia.basescan.org/" target="_blank" rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline">
+              在 BaseScan 查看 ↗
+            </a>
+          </div>
+        </section>
+
+        <!-- 卡片 2：參加者一鍵簽到與防作弊驗證 -->
+        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-bold text-slate-900">參加者簽到區（One-Click Check-in）</h2>
+            <span id="currentAccountPill" class="mono-addr rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+              尚未連接錢包
+            </span>
+          </div>
+
+          <!-- 未簽到狀態 -->
+          <div id="checkInActionBox" class="mt-4">
+            <button id="btnCheckIn" type="button"
+              class="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+              </svg>
+              <span id="btnCheckInText">立即簽到 Check-in</span>
+            </button>
+            <p id="checkInHelper" class="mt-2 text-center text-xs text-slate-500">
+              每個錢包地址僅限簽到一次，簽到紀錄將透過 <code class="rounded bg-slate-100 px-1 py-0.5">CheckedIn</code> 事件永久寫入區塊鏈。
+            </p>
+          </div>
+
+          <!-- 已完成簽到狀態 -->
+          <div id="alreadyCheckedInBox" class="mt-4 hidden rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </span>
+                <div>
+                  <p class="text-sm font-bold text-emerald-900">已完成簽到（Already Checked-In）</p>
+                  <p class="text-xs text-emerald-700">您已取得抽獎資格，靜待主辦方截止簽到後公開開獎。</p>
+                </div>
+              </div>
+              <span id="userTicketBadge" class="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
+                Ticket #1
+              </span>
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-emerald-200/70 pt-3">
+              <span id="lastCheckInTxWrap" class="text-xs text-emerald-800">狀態：已上鏈驗證</span>
+              <button id="btnTestDuplicate" type="button"
+                class="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50">
+                測試防作弊攔截（重複簽到）
+              </button>
+            </div>
+          </div>
+
+          <!-- 合約攔截 / 交易回饋區塊 -->
+          <div id="txFeedbackBox" class="mt-4 hidden rounded-xl border p-3.5 text-xs">
+            <div class="flex items-start justify-between gap-2">
+              <div id="txFeedbackContent" class="space-y-1"></div>
+              <button id="btnCloseFeedback" type="button" class="text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 卡片 3：主辦方開獎面板（偵測到 owner 時顯示） -->
+        <section id="adminPanel" class="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">★</span>
+              <div>
+                <h2 class="text-base font-bold text-slate-900">主辦方管理與開獎面板（Organizer Admin）</h2>
+                <p id="ownerSubtitle" class="text-xs text-slate-500">僅合約部署者（owner）可操作開關簽到與公開開獎</p>
+              </div>
+            </div>
+            <span id="ownerBadge" class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
+              Owner 權限已驗證
+            </span>
+          </div>
+
+          <!-- 非 Owner 鎖定提示 -->
+          <div id="adminLockedNotice" class="mt-4 hidden rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+            <p class="font-semibold text-slate-800">目前連接的錢包非合約主辦方（owner）</p>
+            <p class="mt-1">合約 Owner 地址：<span id="ownerAddrText" class="mono-addr font-medium text-slate-700">-</span></p>
+            <p class="mt-1 text-slate-500">請在 MetaMask 切換至部署合約的主辦方帳號，管理控制項即會自動解鎖。</p>
+          </div>
+
+          <!-- Owner 控制區 -->
+          <div id="adminControls" class="mt-4 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div>
+                <p class="text-sm font-bold text-slate-900">步驟 A：控制簽到狀態</p>
+                <p class="text-xs text-slate-500">開獎前必須先截止簽到（呼叫 <code class="rounded bg-slate-200/70 px-1">toggleCheckIn(false)</code>）</p>
+              </div>
+              <button id="btnToggleCheckIn" type="button"
+                class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800">
+                截止簽到
+              </button>
+            </div>
+
+            <div class="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p class="text-sm font-bold text-indigo-950">步驟 B：公開隨機開獎</p>
+                  <p class="text-xs text-indigo-700/80">呼叫 <code class="rounded bg-indigo-100 px-1">drawWinner()</code> 寫入中獎存證並發出事件</p>
+                </div>
+                <button id="btnDrawWinner" type="button"
+                  class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700">
+                  <span>公開開獎</span>
+                </button>
+              </div>
+              <p class="mt-2 text-[11px] text-slate-500">
+                註：本合約使用 <code class="rounded bg-white px-1">block.timestamp</code> 與 <code class="rounded bg-white px-1">block.prevrandao</code> 雜湊取餘數，僅供校園活動趣味抽獎示範。
+              </p>
+            </div>
+          </div>
+
+          <!-- 最新中獎結果展示 -->
+          <div id="latestWinnerCard" class="mt-5 hidden rounded-xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-indigo-50 p-5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                最新開獎結果 · Round #<span id="latestWinnerRound">1</span>
+              </span>
+              <span id="latestWinnerTime" class="text-xs text-slate-500">-</span>
+            </div>
+            <p class="mt-3 text-xs font-medium text-slate-500">中獎錢包地址（Winner Address）</p>
+            <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
+              <p id="latestWinnerAddr" class="mono-addr break-all text-base font-extrabold text-slate-900 sm:text-lg">-</p>
+              <a id="latestWinnerTxLink" href="https://sepolia.basescan.org/" target="_blank" rel="noopener noreferrer"
+                class="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-blue-600 shadow-sm ring-1 ring-slate-200 hover:bg-blue-50">
+                在 BaseScan 驗證 ↗
+              </a>
+            </div>
+            <p id="latestWinnerMeta" class="mt-2 text-xs text-slate-600">開獎當下參加總人數：- 人</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- 右欄：即時簽到名單牆 + 歷屆得獎紀錄 + 鏈下活動資訊 -->
+      <div class="space-y-6 lg:col-span-5">
+
+        <!-- 即時簽到名單牆 -->
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-900">即時簽到牆（Live Check-in Feed）</h2>
+            <span id="feedCountLabel" class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">0 筆</span>
+          </div>
+          <div id="participantsList" class="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
+            <!-- JS 動態填入 -->
+          </div>
+        </section>
+
+        <!-- 歷屆得獎存證紀錄 -->
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-900">歷屆得獎存證紀錄（On-Chain Winners）</h2>
+            <span id="winnersCountLabel" class="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">0 輪</span>
+          </div>
+          <div id="winnersList" class="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1">
+            <!-- JS 動態填入 -->
+          </div>
+        </section>
+
+        <!-- 鏈下活動資訊與現場分享（呼應企劃書 2.2 鏈上/鏈下分流） -->
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-900">活動資訊與現場分享（Off-Chain）</h2>
+            <span class="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">鏈下靜態資料</span>
+          </div>
+          <dl class="mt-3 space-y-2 text-xs">
+            <div class="flex justify-between gap-2 border-b border-slate-100 pb-2">
+              <dt class="text-slate-500">課程與組別</dt>
+              <dd class="font-semibold text-slate-800">區塊鏈與智慧合約應用｜第 4 組</dd>
+            </div>
+            <div class="flex justify-between gap-2 border-b border-slate-100 pb-2">
+              <dt class="text-slate-500">部署目標鏈</dt>
+              <dd class="font-semibold text-slate-800">Base Sepolia (Chain ID: 84532)</dd>
+            </div>
+            <div class="flex justify-between gap-2 pb-1">
+              <dt class="text-slate-500">資料分流原則</dt>
+              <dd class="text-right font-medium text-slate-700">核心名單與開獎上鏈；個資與領獎聯絡鏈下處理</dd>
+            </div>
+          </dl>
+          <button id="btnCopyShareUrl" type="button"
+            class="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100">
+            複製目前頁面網址（供轉成現場 QR Code）
+          </button>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- 合約設定 Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">設定 Base Sepolia 合約位址</h3>
+        <button id="btnCloseModal" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">✕</button>
+      </div>
+      <p class="mt-2 text-xs text-slate-500">
+        在 Remix 部署 <code class="rounded bg-slate-100 px-1">ChainCheckIn.sol</code> 至 Base Sepolia 後，將合約位址貼在下方即可切換為真實鏈上模式；留空則返回互動預覽模式。
+      </p>
+      <div class="mt-4">
+        <label for="inputContractAddr" class="block text-xs font-semibold text-slate-700">合約位址（0x 開頭 42 字元）</label>
+        <input id="inputContractAddr" type="text" placeholder="0x..."
+          class="mono-addr mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+      </div>
+      <div class="mt-5 flex items-center justify-end gap-2">
+        <button id="btnUseDemoMode" type="button"
+          class="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          切回 Demo 模式
+        </button>
+        <button id="btnSaveContract" type="button"
+          class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+          儲存並連線
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 部署設定區：在 Remix 部署完 ChainCheckIn.sol 後，將合約位址貼入此處
+    //    （或直接透過右上角「合約設定」輸入，亦支援網址參數 ?contract=0x...）
+    // =========================================================================
+    const DEFAULT_CONTRACT_ADDRESS = "0xb27A31f1b0AF2946B7F582768f03239b1eC07c2c"; // 例如："0x1234567890abcdef1234567890abcdef12345678"
+
+    const BASE_SEPOLIA_CONFIG = {
+      chainIdHex: "0x14a34",
+      chainIdDec: 84532,
+      chainName: "Base Sepolia",
+      rpcUrl: "https://sepolia.base.org",
+      explorerUrl: "https://sepolia.basescan.org",
+      nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }
+    };
+
+    const CONTRACT_ABI = [
+      "function owner() view returns (address)",
+      "function isCheckInOpen() view returns (bool)",
+      "function hasCheckedIn(address) view returns (bool)",
+      "function getParticipantCount() view returns (uint256)",
+      "function getParticipants() view returns (address[])",
+      "function getWinners() view returns (tuple(address winner, uint256 poolSize, uint256 drawnAt)[])",
+      "function toggleCheckIn(bool _open) external",
+      "function checkIn() external",
+      "function drawWinner() external",
+      "event CheckInStatusChanged(bool isOpen, address indexed changedBy, uint256 timestamp)",
+      "event CheckedIn(address indexed participant, uint256 indexed totalCount, uint256 timestamp)",
+      "event WinnerSelected(address indexed winner, uint256 indexed round, uint256 poolSize, uint256 timestamp)"
+    ];
+
+    // =========================================================================
+    // 2. 應用程式狀態管理
+    // =========================================================================
+    const DEMO_ACCOUNTS = {
+      account1: "0x71C7656EC7ab88b098defB751B7401B5f6d89A1",
+      account2: "0x9B1C2E4F88a1230098defB751B7401B5f6d1C4D",
+      owner:    "0xAdm1n00000000000000000000000000000009990"
+    };
+
+    const state = {
+      contractAddress: "",
+      isDemoMode: true,
+      connectedAddress: null,
+      ownerAddress: DEMO_ACCOUNTS.owner,
+      isCheckInOpen: true,
+      participants: [
+        "0x4F3A91C0B2D81000000000000000000000008A21",
+        "0x7E2D55A19F03000000000000000000000000F90B"
+      ],
+      winners: [],
+      lastCheckInTx: null,
+      lastWinnerTx: null,
+      busy: false
+    };
+
+    // =========================================================================
+    // 3. 工具函式
+    // =========================================================================
+    function shortAddr(addr) {
+      if (!addr || addr.length < 10) return addr || "-";
+      return addr.slice(0, 6) + "..." + addr.slice(-4);
+    }
+
+    function formatTime(unixSec) {
+      if (!unixSec) return "-";
+      const d = new Date(Number(unixSec) * 1000);
+      return d.toLocaleString("zh-TW", { hour12: false });
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const styles = {
+        info: "bg-slate-900 text-white",
+        success: "bg-emerald-600 text-white",
+        error: "bg-rose-600 text-white",
+        warning: "bg-amber-600 text-white"
+      };
+      const el = document.createElement("div");
+      el.className = `max-w-sm rounded-xl px-4 py-3 text-xs font-medium shadow-lg transition ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3800);
+    }
+
+    function showFeedback(html, type = "info") {
+      const box = document.getElementById("txFeedbackBox");
+      const content = document.getElementById("txFeedbackContent");
+      box.className = "mt-4 rounded-xl border p-3.5 text-xs ";
+      if (type === "error") {
+        box.className += "border-rose-200 bg-rose-50 text-rose-800";
+      } else if (type === "success") {
+        box.className += "border-emerald-200 bg-emerald-50 text-emerald-800";
+      } else {
+        box.className += "border-blue-200 bg-blue-50 text-blue-800";
+      }
+      content.innerHTML = html;
+      box.classList.remove("hidden");
+    }
+
+    function hideFeedback() {
+      document.getElementById("txFeedbackBox").classList.add("hidden");
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("已複製到剪貼簿", "success")).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("已複製到剪貼簿", "success");
+      } catch (e) {
+        showToast("複製失敗，請手動選取", "error");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function parseContractError(err) {
+      if (!err) return "交易執行失敗";
+      const raw = err.reason || err.shortMessage || err.message || String(err);
+      if (raw.includes("Already checked in")) return "合約攔截：Already checked in（此錢包已完成簽到，禁止重複刷單）";
+      if (raw.includes("Please close check-in before drawing")) return "合約攔截：Please close check-in before drawing（開獎前請先截止簽到）";
+      if (raw.includes("No participants yet")) return "合約攔截：No participants yet（目前尚無參加者簽到）";
+      if (raw.includes("Check-in is closed")) return "合約攔截：Check-in is closed（目前簽到已截止）";
+      if (raw.includes("Only owner")) return "合約攔截：Only owner（僅合約主辦方可執行此操作）";
+      if (err.code === "ACTION_REJECTED" || raw.includes("user rejected")) return "您已取消 MetaMask 交易簽章";
+      return raw.length > 160 ? raw.slice(0, 160) + "..." : raw;
+    }
+
+    // =========================================================================
+    // 4. 區塊鏈讀取與寫入邏輯（Ethers.js v6）
+    // =========================================================================
+    function getReadProvider() {
+      return new ethers.JsonRpcProvider(BASE_SEPOLIA_CONFIG.rpcUrl);
+    }
+
+    async function ensureBaseSepoliaNetwork() {
+      if (!window.ethereum) throw new Error("偵測不到 MetaMask，請先安裝或開啟錢包擴充功能");
+      const chainId = await window.ethereum.request({ method: "eth_chainId" });
+      if (chainId.toLowerCase() === BASE_SEPOLIA_CONFIG.chainIdHex) return;
+
+      try {
+        await window.ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: BASE_SEPOLIA_CONFIG.chainIdHex }]
+        });
+      } catch (switchErr) {
+        if (switchErr.code === 4902) {
+          await window.ethereum.request({
+            method: "wallet_addEthereumChain",
+            params: [{
+              chainId: BASE_SEPOLIA_CONFIG.chainIdHex,
+              chainName: BASE_SEPOLIA_CONFIG.chainName,
+              nativeCurrency: BASE_SEPOLIA_CONFIG.nativeCurrency,
+              rpcUrls: [BASE_SEPOLIA_CONFIG.rpcUrl],
+              blockExplorerUrls: [BASE_SEPOLIA_CONFIG.explorerUrl]
+            }]
+          });
+        } else {
+          throw switchErr;
+        }
+      }
+    }
+
+    async function getWriteContract() {
+      await ensureBaseSepoliaNetwork();
+      const browserProvider = new ethers.BrowserProvider(window.ethereum);
+      const signer = await browserProvider.getSigner();
+      return new ethers.Contract(state.contractAddress, CONTRACT_ABI, signer);
+    }
+
+    async function syncChainState() {
+      if (state.isDemoMode) {
+        renderUI();
+        return;
+      }
+      try {
+        const provider = getReadProvider();
+        const contract = new ethers.Contract(state.contractAddress, CONTRACT_ABI, provider);
+        const [ownerAddr, isOpen, participantsList, winnersList] = await Promise.all([
+          contract.owner(),
+          contract.isCheckInOpen(),
+          contract.getParticipants(),
+          contract.getWinners()
+        ]);
+        state.ownerAddress = ownerAddr;
+        state.isCheckInOpen = Boolean(isOpen);
+        state.participants = Array.from(participantsList);
+        state.winners = Array.from(winnersList).map((w) => ({
+          winner: w.winner,
+          poolSize: Number(w.poolSize),
+          drawnAt: Number(w.drawnAt)
+        }));
+        renderUI();
+      } catch (err) {
+        showToast("無法讀取合約資料，請確認合約位址是否部署於 Base Sepolia", "error");
+      }
+    }
+
+    async function connectWallet() {
+      if (state.isDemoMode) {
+        const selectedRole = document.getElementById("demoRoleSelect").value;
+        state.connectedAddress = DEMO_ACCOUNTS[selectedRole];
+        showToast(`Demo 模式已連接：${shortAddr(state.connectedAddress)}`, "success");
+        renderUI();
+        return;
+      }
+
+      if (!window.ethereum) {
+        showFeedback("<strong>找不到 MetaMask 錢包</strong><br/>請於桌面瀏覽器安裝 MetaMask 擴充功能，或在手機版 MetaMask App 內建瀏覽器開啟此網址。", "error");
+        return;
+      }
+
+      try {
+        await ensureBaseSepoliaNetwork();
+        const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+        if (accounts && accounts.length > 0) {
+          state.connectedAddress = ethers.getAddress(accounts[0]);
+          showToast(`已連接錢包：${shortAddr(state.connectedAddress)}`, "success");
+          await syncChainState();
+        }
+      } catch (err) {
+        showToast(parseContractError(err), "error");
+      }
+    }
+
+    async function handleCheckIn(isDuplicateTest = false) {
+      if (state.busy) return;
+      if (!state.connectedAddress) {
+        await connectWallet();
+        if (!state.connectedAddress) return;
+      }
+
+      if (state.isDemoMode) {
+        if (!state.isCheckInOpen) {
+          showFeedback("<strong>交易已由合約攔截（Revert）</strong><br/>錯誤訊息：<code>Check-in is closed</code>（目前簽到已截止）", "error");
+          return;
+        }
+        const exists = state.participants.some((a) => a.toLowerCase() === state.connectedAddress.toLowerCase());
+        if (exists) {
+          showFeedback("<strong>防作弊攔截成功（require Revert）</strong><br/>合約回傳錯誤：<code>Already checked in</code>，已阻擋同一錢包重複簽到灌水！", "error");
+          showToast("防作弊攔截：Already checked in", "warning");
+          return;
+        }
+        state.participants.push(state.connectedAddress);
+        state.lastCheckInTx = "demo_tx_" + Date.now();
+        showFeedback(`<strong>簽到成功！（Demo 模擬上鏈）</strong><br/>已寫入 <code>CheckedIn</code> 事件，目前總人數：${state.participants.length} 人。`, "success");
+        showToast("已完成鏈上簽到！", "success");
+        renderUI();
+        return;
+      }
+
+      try {
+        state.busy = true;
+        renderUI();
+        showFeedback(isDuplicateTest ? "正在刻意送出重複簽到交易以測試合約 require 攔截..." : "請在 MetaMask 確認簽到交易，送出後等待區塊確認...", "info");
+        const contract = await getWriteContract();
+        const tx = await contract.checkIn();
+        const txUrl = `${BASE_SEPOLIA_CONFIG.explorerUrl}/tx/${tx.hash}`;
+        showFeedback(`交易已送出，等待 Base Sepolia 確認中... <a href="${txUrl}" target="_blank" rel="noopener noreferrer" class="underline font-semibold">查看交易 ↗</a>`, "info");
+        await tx.wait();
+        state.lastCheckInTx = tx.hash;
+        showFeedback(`<strong>簽到上鏈成功！</strong> <a href="${txUrl}" target="_blank" rel="noopener noreferrer" class="underline font-semibold">在 BaseScan 檢視 CheckedIn 事件 ↗</a>`, "success");
+        showToast("鏈上簽到成功！", "success");
+        await syncChainState();
+      } catch (err) {
+        const msg = parseContractError(err);
+        showFeedback(`<strong>交易已由合約攔截</strong><br/>${msg}`, "error");
+        showToast(msg, "error");
+      } finally {
+        state.busy = false;
+        renderUI();
+      }
+    }
+
+    async function handleToggleCheckIn() {
+      if (state.busy) return;
+      const nextStatus = !state.isCheckInOpen;
+
+      if (state.isDemoMode) {
+        state.isCheckInOpen = nextStatus;
+        showToast(nextStatus ? "已重新開放簽到" : "已截止簽到，現在可以公開開獎", "success");
+        renderUI();
+        return;
+      }
+
+      try {
+        state.busy = true;
+        renderUI();
+        showFeedback(`正在送出交易：${nextStatus ? "開放簽到" : "截止簽到"}...`, "info");
+        const contract = await getWriteContract();
+        const tx = await contract.toggleCheckIn(nextStatus);
+        await tx.wait();
+        showFeedback(`<strong>狀態更新成功！</strong> 目前狀態：${nextStatus ? "開放簽到中" : "簽到已截止"}`, "success");
+        showToast(nextStatus ? "已開放簽到" : "已截止簽到", "success");
+        await syncChainState();
+      } catch (err) {
+        const msg = parseContractError(err);
+        showFeedback(`<strong>操作失敗</strong><br/>${msg}`, "error");
+        showToast(msg, "error");
+      } finally {
+        state.busy = false;
+        renderUI();
+      }
+    }
+
+    async function handleDrawWinner() {
+      if (state.busy) return;
+
+      if (state.isDemoMode) {
+        if (state.isCheckInOpen) {
+          showFeedback("<strong>合約攔截（require Revert）</strong><br/><code>Please close check-in before drawing</code>：開獎前請先點擊「截止簽到」！", "error");
+          return;
+        }
+        if (state.participants.length === 0) {
+          showFeedback("<strong>合約攔截（require Revert）</strong><br/><code>No participants yet</code>：目前尚無參加者簽到。", "error");
+          return;
+        }
+        const idx = Math.floor(Math.random() * state.participants.length);
+        const chosen = state.participants[idx];
+        state.winners.push({
+          winner: chosen,
+          poolSize: state.participants.length,
+          drawnAt: Math.floor(Date.now() / 1000)
+        });
+        state.lastWinnerTx = null;
+        triggerConfetti();
+        showToast(`開獎完成！恭喜 ${shortAddr(chosen)}`, "success");
+        renderUI();
+        return;
+      }
+
+      try {
+        state.busy = true;
+        renderUI();
+        showFeedback("正在呼叫 drawWinner() 執行公開開獎，請於 MetaMask 確認交易...", "info");
+        const contract = await getWriteContract();
+        const tx = await contract.drawWinner();
+        const txUrl = `${BASE_SEPOLIA_CONFIG.explorerUrl}/tx/${tx.hash}`;
+        showFeedback(`開獎交易已送出，等待鏈上確認... <a href="${txUrl}" target="_blank" rel="noopener noreferrer" class="underline font-semibold">查看交易 ↗</a>`, "info");
+        await tx.wait();
+        state.lastWinnerTx = tx.hash;
+        triggerConfetti();
+        showFeedback(`<strong>開獎完成！</strong> <a href="${txUrl}" target="_blank" rel="noopener noreferrer" class="underline font-semibold">在 BaseScan 驗證 WinnerSelected 事件 ↗</a>`, "success");
+        showToast("公開開獎成功！", "success");
+        await syncChainState();
+      } catch (err) {
+        const msg = parseContractError(err);
+        showFeedback(`<strong>開獎失敗</strong><br/>${msg}`, "error");
+        showToast(msg, "error");
+      } finally {
+        state.busy = false;
+        renderUI();
+      }
+    }
+
+    function triggerConfetti() {
+      if (typeof confetti === "function") {
+        confetti({ particleCount: 90, spread: 70, origin: { y: 0.65 } });
+      }
+    }
+
+    // =========================================================================
+    // 5. 畫面渲染
+    // =========================================================================
+    function renderUI() {
+      // 模式橫幅
+      const banner = document.getElementById("modeBanner");
+      banner.classList.toggle("hidden", !state.isDemoMode);
+
+      // 錢包按鈕
+      const walletBtnText = document.getElementById("walletBtnText");
+      const accountPill = document.getElementById("currentAccountPill");
+      if (state.connectedAddress) {
+        const isOwner = state.ownerAddress && state.connectedAddress.toLowerCase() === state.ownerAddress.toLowerCase();
+        walletBtnText.textContent = shortAddr(state.connectedAddress) + (isOwner ? " (Owner)" : "");
+        accountPill.textContent = shortAddr(state.connectedAddress);
+      } else {
+        walletBtnText.textContent = state.isDemoMode ? "連接模擬錢包" : "連接 MetaMask";
+        accountPill.textContent = "尚未連接錢包";
+      }
+
+      // 人數與狀態徽章
+      document.getElementById("participantCount").textContent = state.participants.length;
+      const statusBadge = document.getElementById("statusBadge");
+      const statusDot = document.getElementById("statusDot");
+      const statusText = document.getElementById("statusText");
+      if (state.isCheckInOpen) {
+        statusBadge.className = "inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200";
+        statusDot.className = "h-2 w-2 rounded-full bg-emerald-500 animate-pulse-dot";
+        statusText.textContent = "開放簽到中";
+      } else {
+        statusBadge.className = "inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200";
+        statusDot.className = "h-2 w-2 rounded-full bg-amber-500";
+        statusText.textContent = "簽到已截止";
+      }
+
+      // 合約位址顯示
+      const contractDisplay = document.getElementById("contractAddrDisplay");
+      const contractScanLink = document.getElementById("contractScanLink");
+      if (state.isDemoMode) {
+        contractDisplay.textContent = "尚未設定（Demo 模擬模式）";
+        contractScanLink.href = `${BASE_SEPOLIA_CONFIG.explorerUrl}/`;
+      } else {
+        contractDisplay.textContent = shortAddr(state.contractAddress);
+        contractScanLink.href = `${BASE_SEPOLIA_CONFIG.explorerUrl}/address/${state.contractAddress}`;
+      }
+
+      // 參加者簽到狀態
+      const userIdx = state.connectedAddress
+        ? state.participants.findIndex((a) => a.toLowerCase() === state.connectedAddress.toLowerCase())
+        : -1;
+      const hasCheckedIn = userIdx !== -1;
+
+      const checkInActionBox = document.getElementById("checkInActionBox");
+      const alreadyBox = document.getElementById("alreadyCheckedInBox");
+      const btnCheckIn = document.getElementById("btnCheckIn");
+      const btnCheckInText = document.getElementById("btnCheckInText");
+
+      if (hasCheckedIn) {
+        checkInActionBox.classList.add("hidden");
+        alreadyBox.classList.remove("hidden");
+        document.getElementById("userTicketBadge").textContent = `Ticket #${userIdx + 1}`;
+        const txWrap = document.getElementById("lastCheckInTxWrap");
+        if (state.lastCheckInTx && !state.isDemoMode) {
+          txWrap.innerHTML = `<a href="${BASE_SEPOLIA_CONFIG.explorerUrl}/tx/${state.lastCheckInTx}" target="_blank" rel="noopener noreferrer" class="font-semibold text-emerald-700 underline">查看簽到交易紀錄 ↗</a>`;
+        } else {
+          txWrap.textContent = "狀態：鏈上已驗證（防重複保護中）";
+        }
+      } else {
+        checkInActionBox.classList.remove("hidden");
+        alreadyBox.classList.add("hidden");
+        btnCheckIn.disabled = state.busy || !state.isCheckInOpen;
+        if (state.busy) {
+          btnCheckInText.textContent = "交易處理中...";
+        } else if (!state.isCheckInOpen) {
+          btnCheckInText.textContent = "簽到已截止";
+        } else {
+          btnCheckInText.textContent = "立即簽到 Check-in";
+        }
+      }
+
+      // 主辦方管理面板
+      const isOwner = state.connectedAddress && state.ownerAddress &&
+        state.connectedAddress.toLowerCase() === state.ownerAddress.toLowerCase();
+      document.getElementById("ownerBadge").classList.toggle("hidden", !isOwner);
+      document.getElementById("adminControls").classList.toggle("hidden", !isOwner);
+      document.getElementById("adminLockedNotice").classList.toggle("hidden", isOwner);
+      document.getElementById("ownerAddrText").textContent = state.ownerAddress ? shortAddr(state.ownerAddress) : "-";
+
+      const btnToggle = document.getElementById("btnToggleCheckIn");
+      btnToggle.disabled = state.busy;
+      if (state.isCheckInOpen) {
+        btnToggle.textContent = "截止簽到（Close Check-in）";
+        btnToggle.className = "rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50";
+      } else {
+        btnToggle.textContent = "重新開放簽到（Re-open）";
+        btnToggle.className = "rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50";
+      }
+      document.getElementById("btnDrawWinner").disabled = state.busy;
+
+      // 最新中獎者卡片
+      const latestCard = document.getElementById("latestWinnerCard");
+      if (state.winners.length > 0) {
+        const latest = state.winners[state.winners.length - 1];
+        latestCard.classList.remove("hidden");
+        document.getElementById("latestWinnerRound").textContent = state.winners.length;
+        document.getElementById("latestWinnerAddr").textContent = latest.winner;
+        document.getElementById("latestWinnerTime").textContent = formatTime(latest.drawnAt);
+        document.getElementById("latestWinnerMeta").textContent = `開獎當下參加總人數：${latest.poolSize} 人`;
+        const winLink = document.getElementById("latestWinnerTxLink");
+        if (state.lastWinnerTx && !state.isDemoMode) {
+          winLink.href = `${BASE_SEPOLIA_CONFIG.explorerUrl}/tx/${state.lastWinnerTx}`;
+        } else if (!state.isDemoMode && state.contractAddress) {
+          winLink.href = `${BASE_SEPOLIA_CONFIG.explorerUrl}/address/${state.contractAddress}#events`;
+        } else {
+          winLink.href = `${BASE_SEPOLIA_CONFIG.explorerUrl}/`;
+        }
+      } else {
+        latestCard.classList.add("hidden");
+      }
+
+      // 即時簽到名單牆
+      document.getElementById("feedCountLabel").textContent = `${state.participants.length} 筆`;
+      const pListEl = document.getElementById("participantsList");
+      if (state.participants.length === 0) {
+        pListEl.innerHTML = `<div class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">目前尚無參加者簽到，快成為第一位吧！</div>`;
+      } else {
+        pListEl.innerHTML = state.participants
+          .map((addr, i) => ({ addr, ticket: i + 1 }))
+          .reverse()
+          .map((item) => {
+            const isMe = state.connectedAddress && item.addr.toLowerCase() === state.connectedAddress.toLowerCase();
+            const scanUrl = `${BASE_SEPOLIA_CONFIG.explorerUrl}/address/${item.addr}`;
+            return `
+              <div class="flex items-center justify-between gap-2 rounded-xl border ${isMe ? "border-blue-200 bg-blue-50/50" : "border-slate-100 bg-slate-50/60"} px-3 py-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-[11px] font-bold text-slate-600 ring-1 ring-slate-200">#${item.ticket}</span>
+                  <span class="mono-addr truncate text-xs font-semibold text-slate-800">${shortAddr(item.addr)}</span>
+                  ${isMe ? `<span class="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">YOU</span>` : ""}
+                </div>
+                <a href="${scanUrl}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-[11px] font-medium text-blue-600 hover:underline">BaseScan ↗</a>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      // 歷屆得獎紀錄
+      document.getElementById("winnersCountLabel").textContent = `${state.winners.length} 輪`;
+      const wListEl = document.getElementById("winnersList");
+      if (state.winners.length === 0) {
+        wListEl.innerHTML = `<div class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">尚未進行開獎，截止簽到後由主辦方觸發開獎。</div>`;
+      } else {
+        wListEl.innerHTML = state.winners
+          .map((w, idx) => ({ ...w, round: idx + 1 }))
+          .reverse()
+          .map((w) => `
+            <div class="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-indigo-700">Round #${w.round}</span>
+                <span class="text-slate-500">${formatTime(w.drawnAt)}</span>
+              </div>
+              <p class="mono-addr mt-1 text-xs font-bold text-slate-900">${shortAddr(w.winner)}</p>
+              <p class="mt-0.5 text-[11px] text-slate-500">抽獎池人數：${w.poolSize} 人</p>
+            </div>
+          `)
+          .join("");
+      }
+    }
+
+    // =========================================================================
+    // 6. 合約設定 Modal 與初始化
+    // =========================================================================
+    function openSettingsModal() {
+      document.getElementById("inputContractAddr").value = state.contractAddress || "";
+      const modal = document.getElementById("settingsModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeSettingsModal() {
+      const modal = document.getElementById("settingsModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    async function applyContractAddress(addr) {
+      const clean = (addr || "").trim();
+      if (!clean) {
+        state.contractAddress = "";
+        state.isDemoMode = true;
+        state.ownerAddress = DEMO_ACCOUNTS.owner;
+        state.isCheckInOpen = true;
+        state.connectedAddress = DEMO_ACCOUNTS[document.getElementById("demoRoleSelect").value];
+        try { localStorage.removeItem("chaincheckin_contract"); } catch (e) {}
+        closeSettingsModal();
+        showToast("已切換為互動預覽模式（Demo Mode）", "info");
+        renderUI();
+        return;
+      }
+
+      if (!ethers.isAddress(clean)) {
+        showToast("合約位址格式錯誤，請確認為 0x 開頭的有效位址", "error");
+        return;
+      }
+
+      state.contractAddress = ethers.getAddress(clean);
+      state.isDemoMode = false;
+      state.connectedAddress = null;
+      try { localStorage.setItem("chaincheckin_contract", state.contractAddress); } catch (e) {}
+      closeSettingsModal();
+      showToast("已切換至 Base Sepolia 真實鏈上模式", "success");
+      await syncChainState();
+    }
+
+    function initApp() {
+      // 檢查 URL 參數 ?contract=0x... 或 localStorage 或 DEFAULT_CONTRACT_ADDRESS
+      const urlParams = new URLSearchParams(window.location.search);
+      const fromUrl = urlParams.get("contract");
+      let fromStorage = "";
+      try { fromStorage = localStorage.getItem("chaincheckin_contract") || ""; } catch (e) {}
+
+      const initialAddr = fromUrl || DEFAULT_CONTRACT_ADDRESS || fromStorage;
+      if (initialAddr && ethers.isAddress(initialAddr)) {
+        state.contractAddress = ethers.getAddress(initialAddr);
+        state.isDemoMode = false;
+        syncChainState();
+      } else {
+        state.isDemoMode = true;
+        state.connectedAddress = DEMO_ACCOUNTS.account1;
+        renderUI();
+      }
+
+      // 綁定所有事件監聽器
+      document.getElementById("btnConnectWallet").addEventListener("click", connectWallet);
+      document.getElementById("btnCheckIn").addEventListener("click", () => handleCheckIn(false));
+      document.getElementById("btnTestDuplicate").addEventListener("click", () => handleCheckIn(true));
+      document.getElementById("btnToggleCheckIn").addEventListener("click", handleToggleCheckIn);
+      document.getElementById("btnDrawWinner").addEventListener("click", handleDrawWinner);
+      document.getElementById("btnRefreshData").addEventListener("click", () => {
+        syncChainState();
+        showToast("已同步最新狀態", "info");
+      });
+      document.getElementById("btnCloseFeedback").addEventListener("click", hideFeedback);
+      document.getElementById("btnOpenSettings").addEventListener("click", openSettingsModal);
+      document.getElementById("btnBannerSetContract").addEventListener("click", openSettingsModal);
+      document.getElementById("btnCloseModal").addEventListener("click", closeSettingsModal);
+      document.getElementById("btnUseDemoMode").addEventListener("click", () => applyContractAddress(""));
+      document.getElementById("btnSaveContract").addEventListener("click", () => {
+        applyContractAddress(document.getElementById("inputContractAddr").value);
+      });
+      document.getElementById("demoRoleSelect").addEventListener("change", (e) => {
+        state.connectedAddress = DEMO_ACCOUNTS[e.target.value];
+        hideFeedback();
+        showToast(`已切換模擬身分：${shortAddr(state.connectedAddress)}`, "info");
+        renderUI();
+      });
+      document.getElementById("btnCopyShareUrl").addEventListener("click", () => {
+        let shareUrl = window.location.href;
+        if (!state.isDemoMode && state.contractAddress && !shareUrl.includes("contract=")) {
+          const sep = shareUrl.includes("?") ? "&" : "?";
+          shareUrl = `${shareUrl}${sep}contract=${state.contractAddress}`;
+        }
+        copyText(shareUrl);
+      });
+
+      // 監聽 MetaMask 切換帳號或網路
+      if (window.ethereum) {
+        window.ethereum.on("accountsChanged", (accounts) => {
+          if (state.isDemoMode) return;
+          state.connectedAddress = accounts.length > 0 ? ethers.getAddress(accounts[0]) : null;
+          hideFeedback();
+          syncChainState();
+        });
+        window.ethereum.on("chainChanged", () => {
+          if (!state.isDemoMode) syncChainState();
+        });
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>
